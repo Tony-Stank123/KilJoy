@@ -220,23 +220,93 @@ pub fn set_cpu_boost(mode: u8) -> Result<(), String> {
     run_hidden("powercfg", &["/setactive", "scheme_current"]).map(drop)
 }
 
+/// Runs a PowerShell script hidden, returning its output.
+pub fn run_powershell(script: &str) -> Result<String, String> {
+    run_hidden("powershell", &["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]).map_err(|e| {
+        if ["Access denied", "Access is denied", "0x80041003", "0x80070005"].iter().any(|s| e.contains(s)) {
+            "access denied (run as administrator)".into()
+        } else {
+            e
+        }
+    })
+}
+
+pub enum TaskTrigger {
+    /// Runs only when started explicitly (`schtasks /run`).
+    OnDemand,
+    /// Runs when the current user signs in.
+    AtLogon,
+}
+
+/// Written into the description of every task KilJoy registers. Bump the format
+/// when the task settings change so older tasks are re-registered on next launch.
+const TASK_MARK: &str = "Registered by KilJoy (task format 2)";
+
+/// Registers (or replaces) an elevated task that runs this exe on the user's desktop.
+/// Unlike `schtasks /create` defaults it also starts on battery, is never stopped
+/// when the laptop is unplugged or after 72 hours, runs at normal priority, and
+/// allows parallel runs so every OMEN key press reaches KilJoy. Requires admin.
+pub fn register_task(name: &str, args: &str, trigger: TaskTrigger) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?.display().to_string().replace('\'', "''");
+    let trigger = match trigger {
+        TaskTrigger::OnDemand => "",
+        TaskTrigger::AtLogon => "-Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) ",
+    };
+    run_powershell(&format!(
+        r#"$ErrorActionPreference = 'Stop'
+$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$action = New-ScheduledTaskAction -Execute '{exe}' -Argument '{args}'
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Parallel -Priority 5
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+Register-ScheduledTask -TaskName '{name}' -Description '{TASK_MARK}' -Action $action {trigger}-Settings $settings -Principal $principal -Force | Out-Null"#
+    ))
+    .map(drop)
+}
+
+pub fn delete_task(name: &str) -> Result<(), String> {
+    match run_hidden("schtasks", &["/delete", "/f", "/tn", name]) {
+        Err(_) if query_task(name).is_none() => Ok(()),
+        other => other.map(drop),
+    }
+}
+
+pub struct TaskInfo {
+    /// The program the task runs.
+    pub exe: String,
+    /// Registered by this exe, in the current task format.
+    pub current: bool,
+}
+
+pub fn query_task(name: &str) -> Option<TaskInfo> {
+    let xml = run_hidden("schtasks", &["/query", "/tn", name, "/xml"]).ok()?;
+    let start = xml.find("<Command>")? + "<Command>".len();
+    let end = start + xml[start..].find("</Command>")?;
+    let exe = xml[start..end].trim().trim_matches('"').to_string();
+    let current = xml.contains(TASK_MARK)
+        && std::env::current_exe().is_ok_and(|me| me.to_string_lossy().eq_ignore_ascii_case(&exe));
+    Some(TaskInfo { exe, current })
+}
+
 /// Launch at sign-in with highest privileges via Task Scheduler (no UAC prompt each boot).
 pub fn set_autostart(enable: bool) -> Result<(), String> {
     if enable {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let target = format!("\"{}\" --minimized", exe.display());
-        run_hidden(
-            "schtasks",
-            &["/create", "/f", "/tn", AUTOSTART_TASK, "/tr", &target, "/sc", "onlogon", "/rl", "highest"],
-        )
-        .map(drop)
+        register_task(AUTOSTART_TASK, "--minimized", TaskTrigger::AtLogon)
     } else {
-        run_hidden("schtasks", &["/delete", "/f", "/tn", AUTOSTART_TASK]).map(drop)
+        delete_task(AUTOSTART_TASK)
     }
 }
 
 pub fn autostart_enabled() -> bool {
-    run_hidden("schtasks", &["/query", "/tn", AUTOSTART_TASK]).is_ok()
+    query_task(AUTOSTART_TASK).is_some()
+}
+
+/// Re-registers the sign-in task when it was made by an older KilJoy or for another exe.
+/// Returns true when it did.
+pub fn refresh_autostart() -> Result<bool, String> {
+    match query_task(AUTOSTART_TASK) {
+        Some(task) if !task.current => set_autostart(true).map(|_| true),
+        _ => Ok(false),
+    }
 }
 
 /// Per-user data folder: %APPDATA%\KilJoy

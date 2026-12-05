@@ -16,6 +16,8 @@ pub struct AppConfig {
     pub apply_on_launch: bool,
     pub release_on_exit: bool,
     pub purge_on_launch: bool,
+    /// The keyboard's OMEN key opens KilJoy.
+    pub omen_key: bool,
     /// Close OMEN Gaming Hub if HP's handler opens it when the OMEN key launches KilJoy.
     pub omen_key_closes_hub: bool,
     pub kbd_zone_colors: Vec<[u8; 3]>,
@@ -33,6 +35,7 @@ impl Default for AppConfig {
             apply_on_launch: true,
             release_on_exit: true,
             purge_on_launch: false,
+            omen_key: true,
             omen_key_closes_hub: true,
             kbd_zone_colors: Vec::new(),
         }

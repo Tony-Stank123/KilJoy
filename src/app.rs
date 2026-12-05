@@ -49,6 +49,9 @@ pub struct KilJoyApp {
     elevated: bool,
     autostart: Option<bool>,
     omen_key: Option<bool>,
+    /// Results from one-off background jobs (e.g. OMEN key registration).
+    bg_tx: std::sync::mpsc::Sender<(Level, &'static str, String)>,
+    bg_rx: std::sync::mpsc::Receiver<(Level, &'static str, String)>,
     monitor_only: bool,
     logo: TextureHandle,
     status: (Level, String, Instant),
@@ -84,6 +87,7 @@ impl KilJoyApp {
             cc.egui_ctx.load_texture("logo", img, egui::TextureOptions::LINEAR)
         };
 
+        let (bg_tx, bg_rx) = std::sync::mpsc::channel();
         let mut app = Self {
             hw,
             t: Telemetry::default(),
@@ -95,6 +99,8 @@ impl KilJoyApp {
             elevated,
             autostart: None,
             omen_key: None,
+            bg_tx,
+            bg_rx,
             monitor_only: false,
             logo,
             status: (Level::Info, String::new(), Instant::now()),
@@ -114,6 +120,22 @@ impl KilJoyApp {
             if let Some(level) = app.cfg.gpu_power.filter(|_| elevated) {
                 app.hw.send(Command::SetGpuPower(level));
             }
+        }
+        if elevated {
+            // Keep the OMEN key hook and the sign-in task current (they point at this exe).
+            let (tx, omen_key) = (app.bg_tx.clone(), app.cfg.omen_key);
+            std::thread::spawn(move || {
+                if omen_key {
+                    let _ = tx.send(match crate::omen_key::ensure_enabled() {
+                        Ok(true) => (Level::Ok, "KEY", "OMEN key hooked: it now opens KilJoy.".to_string()),
+                        Ok(false) => (Level::Info, "KEY", "OMEN key opens KilJoy.".to_string()),
+                        Err(e) => (Level::Error, "KEY", format!("Could not hook the OMEN key: {e}")),
+                    });
+                }
+                if let Err(e) = platform::refresh_autostart() {
+                    let _ = tx.send((Level::Warn, "SYS", format!("Could not update the sign-in task: {e}")));
+                }
+            });
         }
         if app.cfg.purge_on_launch && elevated {
             app.stop_services();
@@ -220,18 +242,20 @@ impl KilJoyApp {
     }
 
     fn set_omen_key(&mut self, on: bool) {
-        let result = if on { crate::omen_key::enable() } else { crate::omen_key::disable() };
-        match result {
-            Ok(()) => {
-                self.omen_key = Some(on);
-                let msg = if on { "OMEN key now opens KilJoy." } else { "OMEN key handed back to OMEN Gaming Hub." };
-                self.notify(Level::Ok, "KEY", msg);
-            }
-            Err(e) => {
-                self.omen_key = Some(crate::omen_key::is_enabled());
-                self.notify(Level::Error, "KEY", format!("Could not change the OMEN key: {e}"));
-            }
-        }
+        self.cfg.omen_key = on;
+        self.save();
+        self.omen_key = Some(on);
+        self.notify(Level::Info, "KEY", if on { "Hooking the OMEN key…" } else { "Releasing the OMEN key…" });
+        // Registration takes a couple of seconds (PowerShell), so keep it off the UI thread.
+        let tx = self.bg_tx.clone();
+        std::thread::spawn(move || {
+            let result = if on { crate::omen_key::enable() } else { crate::omen_key::disable() };
+            let _ = tx.send(match result {
+                Ok(()) if on => (Level::Ok, "KEY", "OMEN key now opens KilJoy.".to_string()),
+                Ok(()) => (Level::Ok, "KEY", "OMEN key handed back to HP.".to_string()),
+                Err(e) => (Level::Error, "KEY", format!("Could not change the OMEN key: {e}")),
+            });
+        });
     }
 
     fn set_monitor_only(&mut self, on: bool) {
@@ -425,6 +449,16 @@ impl eframe::App for KilJoyApp {
         let events: Vec<_> = self.hw.drain_events().collect();
         for e in events {
             self.notify(e.level, e.tag, e.message);
+        }
+        while let Ok((level, tag, msg)) = self.bg_rx.try_recv() {
+            if tag == "KEY" {
+                self.omen_key = None; // re-read on next Settings visit
+            }
+            if level == Level::Info {
+                self.console.log(level, tag, msg); // routine: log only, no status flash
+            } else {
+                self.notify(level, tag, msg);
+            }
         }
         if self.page == Page::Services && self.services_checked.elapsed() > Duration::from_secs(3) {
             self.services.refresh();

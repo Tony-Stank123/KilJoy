@@ -758,7 +758,7 @@ impl KilJoyApp {
                 ui.vertical(|ui| {
                     ui.label(RichText::new(format!("KilJoy {}", super::VERSION)).font(theme::bold(17.0)));
                     ui.label(muted("A lightweight, open-source control center for HP Victus laptops."));
-                    ui.hyperlink_to("github.com/Gowtham-kun/KilJoy", "https://github.com/Gowtham-kun/KilJoy");
+                    ui.hyperlink_to("github.com/Tony-Stank123/KilJoy", "https://github.com/Tony-Stank123/KilJoy");
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::button(ui, "Open data folder", Kind::Secondary).clicked() {

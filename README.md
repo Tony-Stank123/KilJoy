@@ -75,12 +75,12 @@ On non-HP hardware the monitoring features still work, and the controls simply s
 
 1. Build the release binary (see below) or grab `kiljoy.exe` from a release.
 2. Run `kiljoy.exe` (or `launch.bat`) and accept the UAC prompt. KilJoy always runs as administrator.
-3. Optional: in **Settings**, turn on **OMEN key opens KilJoy** and/or **Start with Windows**. Both launch KilJoy elevated with no UAC prompt.
+3. The **OMEN key** is remapped to KilJoy automatically on first launch. Optionally turn on **Start with Windows** in **Settings**. Both launch KilJoy elevated with no UAC prompt.
 
 ### Build from source
 
 ```powershell
-git clone https://github.com/Gowtham-kun/KilJoy.git
+git clone https://github.com/Tony-Stank123/KilJoy.git
 cd KilJoy
 cargo build --release
 ```
@@ -89,12 +89,14 @@ The binary is written to `target\release\kiljoy.exe`. It needs the MSVC Rust too
 
 ## OMEN key
 
-Turn on **Settings → OMEN key opens KilJoy** (or run `kiljoy.exe --omen-key-on` as admin). The OMEN key then:
+The OMEN key opens KilJoy out of the box. It is hooked the first time KilJoy runs, and checked again on every launch. The key then:
 
-- opens KilJoy, or brings it to the front if it is already running, and
+- opens KilJoy in about a second, on AC or battery, or brings it to the front if it is already running, and
 - closes OMEN Gaming Hub if HP's own handler opens it at the same time (optional, on by default).
 
-Under the hood, the key press is a firmware WMI event (`hpqBEvnt`, id `29`, data `0x21A5`). KilJoy registers a permanent WMI event subscription for it, which runs an on-demand scheduled task that launches KilJoy elevated on your desktop. Turning the option off (or `--omen-key-off`) removes both and gives the key back to HP. If you move `kiljoy.exe`, toggle the option off and on again so the task points at the new location.
+Under the hood, the key press is a firmware WMI event (`hpqBEvnt`, id `29`, data `0x21A5`). KilJoy registers a permanent WMI event subscription for it, which runs an on-demand scheduled task that launches KilJoy elevated on your desktop. Nothing stays resident in the background.
+
+Turn off **Settings → OMEN key opens KilJoy** (or run `kiljoy.exe --omen-key-off` as admin) to remove both and give the key back to HP. If you move `kiljoy.exe`, just run it once from the new location and the hook follows it.
 
 ## Console commands
 

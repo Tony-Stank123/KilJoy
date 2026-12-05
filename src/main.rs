@@ -6,7 +6,7 @@ use std::time::Duration;
 
 pub const WINDOW_TITLE: &str = "KilJoy · HP Victus Control Center";
 /// How long after an OMEN key press to watch for OMEN Gaming Hub opening.
-const HUB_WATCH: Duration = Duration::from_secs(6);
+const HUB_WATCH: Duration = Duration::from_secs(15);
 
 fn main() -> eframe::Result<()> {
     std::panic::set_hook(Box::new(|info| {
@@ -31,13 +31,12 @@ fn main() -> eframe::Result<()> {
     if !platform::claim_single_instance() && !has(platform::RESTARTED_ARG) {
         platform::focus_window(WINDOW_TITLE);
         if close_hub {
-            omen_key::suppress_hub(HUB_WATCH);
-            platform::focus_window(WINDOW_TITLE);
+            omen_key::suppress_hub(HUB_WATCH, || { platform::focus_window(WINDOW_TITLE); });
         }
         return Ok(());
     }
     if close_hub {
-        std::thread::spawn(|| omen_key::suppress_hub(HUB_WATCH));
+        std::thread::spawn(|| omen_key::suppress_hub(HUB_WATCH, || { platform::focus_window(WINDOW_TITLE); }));
     }
 
     let mut viewport = egui::ViewportBuilder::default()

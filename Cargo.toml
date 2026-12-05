@@ -4,7 +4,7 @@ version = "2.0.0"
 edition = "2021"
 description = "Lightweight native control center for HP Victus gaming laptops"
 license = "MIT"
-repository = "https://github.com/Gowtham-kun/KilJoy"
+repository = "https://github.com/Tony-Stank123/KilJoy"
 build = "build.rs"
 
 [lib]
