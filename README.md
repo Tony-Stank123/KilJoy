@@ -1,87 +1,168 @@
-# ⚡ KILJOY // HP VICTUS CYBER-DECK
-> **A zero-bloat, lightning-fast native Rust gaming laptop hub & hardware monitor for HP Victus & Windows Gaming Laptops.**
+<div align="center">
 
-Replaces sluggish OEM software like HP OMEN Gaming Hub & ASUS Armoury Crate with a pure native, GPU-accelerated cyberdeck built in Rust. Starts in **< 50 milliseconds**, consumes **< 35 MB RAM** (vs 600MB+ for OMEN Hub), and features an authentic **Cyberpunk Hacker Terminal** aesthetic.
+<img src="assets/logo.png" width="128" alt="KilJoy logo"/>
 
----
+# KilJoy
 
-## 📸 Key Features
+**A lightweight, native control center for HP Victus gaming laptops.**
 
-### 1. ⚡ Operational Performance Modes
-Directly controls hardware power limits, processor turbo states, and Windows power schemes via **native Win32 PowrProf APIs** (0ms execution, zero PowerShell windows):
-* 🌿 **ECO [STEALTH]**: Limits CPU boost and power envelope to reduce heat & noise to absolute zero. Maximum battery endurance.
-* ❄ **QUIET [SILENT]**: Suppresses acoustic fan spikes while sustaining smooth office/browsing performance.
-* ◈ **BALANCED [DEFAULT]**: Factory dynamic scaling profile for all daily mixed workloads.
-* ⚡ **PERFORMANCE [OVERCLOCK]**: Unlocks full **75W TGP** for the RTX 4050 and unrestricted turbo clocks on the Intel Core i5-13420H.
-* **Full-Card Clickable**: Click anywhere on the mode card to immediately activate.
+Performance modes, fan curves, GPU power, keyboard lighting and live telemetry: one small Rust binary instead of a heavyweight OEM suite.
 
-### 2. 🔥 Dedicated "FAN MAX SPEED" Button & Hardware EC Control
-* **Dedicated Fan Max Speed Button**: Instantly locks both CPU & GPU blowers to 100% full blast (~5,400 RPM) for emergency cooling during intense gaming sessions. Located prominently in both the **Sidebar** and the **Performance Dashboard**.
-* **Direct HP BIOS WMI / EC Link**: Uses HP's proprietary `root\wmi:hpqBIntM` BIOS mailbox (`hpqBIOSInt0` with command `0x20008`) to set `SetMaxFan` (command `0x27`) and `SetFanLevel` (command `0x2E`).
-* **Instant Toggle**: Single click toggles between `AUTO` (dynamic thermal curve) and `🔥 MAX FAN (100% TURBO)`.
-* **Manual Speed Slider**: Drag slider (20% to 100%) to lock fans to any desired manual RPM.
-* **Interactive Fan Curve Editor**: Full `egui_plot` visualization of Die Temperature (°C) vs Fan Speed (%) with 5 customizable control nodes and 1-click `⚡ APPLY CURVE TO FIRMWARE`.
-* **Presets**: *Balanced Curve*, *Silent Stealth*, *Aggressive Cool*, and *Linear 1:1*.
-* **Dual Fan RPM Tachometers**: Live RPM readouts for both CPU and GPU blowers (~5,400 RPM max).
+[![Rust](https://img.shields.io/badge/Rust-2021-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)](#requirements)
+[![License: MIT](https://img.shields.io/badge/License-MIT-00E5FF.svg)](LICENSE)
+[![HP Victus](https://img.shields.io/badge/HP-Victus%20%7C%20OMEN-7C4DFF)](#supported-devices)
 
-### 3. 🛑 Turn Off & Clean Handover to OMEN Gaming Hub
-* **🛑 Turn Off KilJoy [ Restore OMEN Hub ]**: A dedicated button in the sidebar footer that cleanly stands down KilJoy:
-  1. Releases all hardware fan overrides back to OEM BIOS Auto.
-  2. Reverts Windows power profile to Balanced.
-  3. Automatically restores and restarts all HP OEM background services (`HPOmenCap`, etc.).
-  4. Exits KilJoy so the official HP OMEN Gaming Hub can run without conflicts.
-* **⏸️ Stand Down (Passive Monitor Mode)**: Keep KilJoy open as a sleek cyberpunk hardware HUD on your screen while letting the official OMEN Gaming Hub control fans and lighting.
+<img src="docs/dashboard.png" width="860" alt="KilJoy dashboard"/>
 
-### 4. 📊 Neural Hardware Telemetry
-* **Intel Core i5-13420H**: Real-time load percentage, die temperature, and per-core breakdown across all 8 physical / 12 logical cores with individual live MHz frequencies.
-* **NVIDIA GeForce RTX 4050 Laptop GPU**: Direct NVML hardware link for real-time die temperature, core utilization, VRAM capacity (used / total MB), and board power draw (TGP in Watts).
-* **RAM & Power**: DDR5 memory utilization, AC Mains status, and battery percentage via native Win32 power calls.
-* **60-Second Rolling Graph**: High-frequency historical plot of CPU Temp, GPU Temp, and CPU Usage.
-
-### 5. 🛡 Pure Win32 Bloatware Neutralizer ("Kill Joy")
-* Pure native Win32 Service Manager integration (`advapi32.dll`) — **zero console/PowerShell tabs**:
-  * `HpTouchpointAnalyticsService` (HP Insights Analytics)
-  * `HPOmenCap` (HP Omen HSA Service)
-  * `HPAppHelperCap` (HP App Helper HSA)
-  * `HP Comm Recover` (HP Comm Recovery)
-  * `HPNetworkCap` (HP Network HSA)
-  * `HPDiagsCap` (HP Diagnostics HSA)
-* **1-Click "Purge All Bloat"**: Neutralizes background telemetry and promotional daemons to reclaim RAM and CPU cycles.
-* **1-Click "Restore OEM Services"**: Easily reactivate them at any time.
-
-### 6. 💻 Cyber Terminal Shell
-An integrated cyberpunk interactive terminal at the bottom of the deck.
-Supports command execution, real-time ACPI/kernel logs, and history navigation with `↑` / `↓` arrow keys:
-```text
-KILJOY:\> help
-KILJOY:\> mode perf          # Switch power mode to Performance
-KILJOY:\> fan max            # Spin dual fans to 100% max blast
-KILJOY:\> fan auto           # Restore automatic curve
-KILJOY:\> fan 70             # Set fan speed manually to 70%
-KILJOY:\> purge              # Kill HP bloat services (native Win32)
-KILJOY:\> vitals             # Instant hardware telemetry readout
-KILJOY:\> standdown          # Toggle passive monitor mode
-KILJOY:\> clear              # Clear terminal screen
-KILJOY:\> exit               # Close KilJoy
-```
+</div>
 
 ---
 
-## 🚀 Quick Start (Administrator Elevation)
+## Highlights
 
-> [!IMPORTANT]
-> **Why Run as Administrator?**
-> Windows security policies restrict write access to motherboard BIOS and Embedded Controller (EC) WMI namespaces (`root\wmi:hpqBIntM`) exclusively to **Administrator**. When run without elevation, Windows blocks the BIOS fan commands (`Access Denied / 0x80041003`).
+- **Works across the Victus lineup.** No hard-coded specs. KilJoy reads the model, board ID, CPU, GPU, fan count and firmware thermal-policy version at startup and adapts to whatever it finds.
+- **Native and lean.** Talks to the HP BIOS directly over WMI/COM with no PowerShell scripts or helper processes. Single ~5 MB executable, no installer, no telemetry.
+- **Honest readings.** Real CPU temperature, real fan RPM from the embedded controller, real service memory usage. If a sensor is unavailable, KilJoy says so instead of guessing.
+- **Your OMEN key, your app.** Pressing the OMEN key on the keyboard opens KilJoy instead of OMEN Gaming Hub.
+- **Safe by default.** Thermal guard, fans handed back to the BIOS on exit, and a one-click "hand back to HP" that restores firmware defaults.
 
-### Launch Options:
-1. **Recommended**: Double-click `launch.bat`.
-   * Automatically prompts for standard Windows UAC Administrator approval and launches `kiljoy.exe` with full hardware fan control unlocked.
-2. **From Terminal / File Explorer**:
-   * Right-click `target\release\kiljoy.exe` and select **"Run as Administrator"**.
-   * Or if you open KilJoy normally, simply click the glowing `[ ⚠️ EC: LOCKED [ELEVATE] ]` button in the sidebar or performance tab to elevate with 1 click!
+## Features
 
-### Build from Source:
-```bash
+| | |
+|---|---|
+| ⚡ **Performance modes** | Eco · Quiet · Balanced · Performance. Each mode sets the HP firmware thermal profile, the Windows power mode and the CPU turbo policy together. |
+| 🌀 **Fan control** | BIOS Auto, Max, fixed Manual speed, or a **custom curve** you shape by dragging points on a live graph. Includes four presets. |
+| 🛡 **Thermal guard** | Forces max fans when the CPU or GPU crosses your limit and restores your mode once things cool down. |
+| 🎮 **GPU power** | Switch between base TGP, configurable TGP, and cTGP with Dynamic Boost on supported NVIDIA models. |
+| ⌨ **Keyboard lighting** | Backlight on/off, plus per-zone RGB colours on 4-zone keyboards. |
+| 📈 **Monitor** | Per-core load and clocks, CPU/GPU temperatures, GPU power, clocks and VRAM, memory, battery, and two-minute history graphs. |
+| 🔧 **HP services** | See which optional HP background services are running and how much memory they use, then stop or start them individually or all at once. |
+| ⌨ **Console** | Activity log plus quick commands (`mode perf`, `fan curve`, `gpu max`, `status`, and more). |
+| 🔑 **OMEN key** | Remap the keyboard's OMEN key to open KilJoy, and optionally close OMEN Gaming Hub if HP's handler still launches it. |
+| ⚙ **Start with Windows** | Optional elevated sign-in task, so it starts minimized with full control and no UAC prompt. |
+
+<div align="center">
+<img src="docs/fans.png" width="49%" alt="Fan curve editor"/>
+<img src="docs/monitor.png" width="49%" alt="Monitor page"/>
+</div>
+
+## Supported devices
+
+KilJoy targets **HP Victus** laptops (Victus 15 and 16, Intel and AMD, NVIDIA and AMD graphics). OMEN laptops expose the same firmware interface and generally work too.
+
+Every feature is detected at runtime, and **Settings → Detected capabilities** shows what your machine supports:
+
+| Capability | How it is detected |
+|---|---|
+| Fan control & RPM | `hpqBIntM` BIOS interface, fan count query, per-fan speed query |
+| Firmware performance modes | System design data, thermal-policy v0 / v1 codes |
+| GPU power (cTGP / Dynamic Boost) | GPU power-state query |
+| Keyboard backlight / RGB zones | Backlight and colour-table queries |
+| GPU telemetry | NVIDIA NVML. On AMD/Intel-only systems the GPU is listed without live stats. |
+| CPU temperature | HP BIOS sensor, falling back to the ACPI thermal zone |
+
+On non-HP hardware the monitoring features still work, and the controls simply stay disabled.
+
+## Requirements
+
+- Windows 10 or 11 (64-bit)
+- **Administrator rights.** Windows only allows access to the HP BIOS interface from an elevated process, so `kiljoy.exe` carries a manifest that always launches it as administrator. Expect a UAC prompt on launch, or enable *Start with Windows* / *OMEN key* to launch without one.
+
+## Getting started
+
+### Run
+
+1. Build the release binary (see below) or grab `kiljoy.exe` from a release.
+2. Run `kiljoy.exe` (or `launch.bat`) and accept the UAC prompt. KilJoy always runs as administrator.
+3. Optional: in **Settings**, turn on **OMEN key opens KilJoy** and/or **Start with Windows**. Both launch KilJoy elevated with no UAC prompt.
+
+### Build from source
+
+```powershell
+git clone https://github.com/Gowtham-kun/KilJoy.git
+cd KilJoy
 cargo build --release
 ```
-The compiled standalone executable is at `target/release/kiljoy.exe` (~11.8 MB).
+
+The binary is written to `target\release\kiljoy.exe`. It needs the MSVC Rust toolchain plus the Windows SDK resource compiler, which embeds the icon and the run-as-administrator manifest. Because of that manifest, `cargo run` must be started from an elevated terminal.
+
+## OMEN key
+
+Turn on **Settings → OMEN key opens KilJoy** (or run `kiljoy.exe --omen-key-on` as admin). The OMEN key then:
+
+- opens KilJoy, or brings it to the front if it is already running, and
+- closes OMEN Gaming Hub if HP's own handler opens it at the same time (optional, on by default).
+
+Under the hood, the key press is a firmware WMI event (`hpqBEvnt`, id `29`, data `0x21A5`). KilJoy registers a permanent WMI event subscription for it, which runs an on-demand scheduled task that launches KilJoy elevated on your desktop. Turning the option off (or `--omen-key-off`) removes both and gives the key back to HP. If you move `kiljoy.exe`, toggle the option off and on again so the task points at the new location.
+
+## Console commands
+
+```text
+mode <eco|quiet|balanced|perf>   switch performance mode
+fan  <auto|max|curve|20-100>     fan behaviour or a fixed speed
+gpu  <base|ctgp|max>             GPU power level
+kbd  <on|off>                    keyboard backlight
+guard <on|off|75-100>            thermal guard and its limit
+services <stop|start|list>       HP background services
+omenkey <on|off>                 OMEN key opens KilJoy
+status                           live readings
+info                             device and capability report
+clear | exit
+```
+
+Use ↑ / ↓ to recall previous commands.
+
+## How it works
+
+```
+┌──────────── UI thread (egui) ────────────┐      ┌──────── hardware thread ────────┐
+│ Dashboard · Fans · Monitor · GPU & Kbd   │ cmd  │ HP BIOS (WMI/COM, hpqBIntM)     │
+│ Services · Console · Settings            │ ───▶ │ sysinfo · NVML · ACPI thermal   │
+│                                          │ ◀─── │ fan curve loop + thermal guard  │
+└──────────────────────────────────────────┘ snap └─────────────────────────────────┘
+```
+
+- **`hp_bios.rs`** implements the HP BIOS mailbox (`hpqBIOSInt*` with the `SECU` signature) for fan, thermal, GPU and keyboard commands, with capability probing.
+- **`hardware.rs`** is a single worker thread that owns every sensor and the BIOS connection. It samples once a second, drives custom fan curves, and re-asserts fan levels before the firmware's watchdog resets them.
+- **`platform.rs`** holds Win32 helpers: elevation, single-instance handling, the Windows power-mode overlay, CPU turbo policy, battery status and the autostart task.
+- **`omen_key.rs`** remaps the OMEN key through a WMI event subscription and a scheduled task.
+- **`services.rs`** uses the Service Control Manager directly and reads real per-process memory.
+- Settings live in `%APPDATA%\KilJoy\config.json`.
+
+## Safety notes
+
+- Fan and power changes go through HP's own firmware interface, the same one OMEN Gaming Hub uses. The firmware enforces its own thermal limits.
+- By default KilJoy returns fans to BIOS control when it closes. **Hand back to HP & quit** also restores the default firmware profile, the balanced Windows power mode and the HP services.
+- Stopped HP services come back at the next reboot. KilJoy never disables or deletes them.
+- Uninstalling OMEN Gaming Hub is not required. KilJoy only closes its window when the OMEN key is used to open KilJoy.
+- Avoid running OMEN Gaming Hub's fan control at the same time. Use **Settings → Monitor-only mode** if you want both open.
+
+## Project layout
+
+```
+src/
+├── main.rs        entry point: single instance, OMEN key launch, window
+├── lib.rs         module tree (tests run here)
+├── app.rs         state, actions, console commands
+├── app/pages.rs   all pages
+├── theme.rs       palette, gauges, cards, controls
+├── hardware.rs    sensor + fan-control worker
+├── hp_bios.rs     HP BIOS WMI protocol
+├── omen_key.rs    OMEN key remapping
+├── platform.rs    Win32 helpers
+├── services.rs    HP service manager
+├── fans.rs        fan modes, curves, presets
+├── modes.rs       performance modes
+├── config.rs      persisted settings
+└── console.rs     activity log
+assets/            logo (SVG, PNG, ICO)
+```
+
+## Disclaimer
+
+KilJoy is an independent project and is not affiliated with, endorsed by, or supported by HP Inc. "HP", "Victus" and "OMEN" are trademarks of HP Inc. Use at your own risk.
+
+## License
+
+[MIT](LICENSE)
