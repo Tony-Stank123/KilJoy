@@ -36,6 +36,22 @@ impl Page {
         (Page::Console, "⌨", "Console"),
         (Page::Settings, "⚙", "Settings"),
     ];
+
+    /// Page named on the command line (`--page fans`).
+    fn from_args() -> Option<Page> {
+        let args: Vec<String> = std::env::args().collect();
+        let name = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1))?;
+        Some(match name.to_ascii_lowercase().as_str() {
+            "dashboard" => Page::Dashboard,
+            "fans" => Page::Fans,
+            "monitor" => Page::Monitor,
+            "gpu" | "tuning" | "keyboard" => Page::Tuning,
+            "services" => Page::Services,
+            "console" => Page::Console,
+            "settings" => Page::Settings,
+            _ => return None,
+        })
+    }
 }
 
 pub struct KilJoyApp {
@@ -60,6 +76,8 @@ pub struct KilJoyApp {
     mem_checked: Instant,
     start_minimized: bool,
     released: bool,
+    /// Sidebar cog rotation; it turns at the fans' speed.
+    cog_angle: f32,
 }
 
 pub fn decode_png(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
@@ -95,7 +113,7 @@ impl KilJoyApp {
             services: ServiceManager::default(),
             services_checked: Instant::now(),
             console: Console::default(),
-            page: Page::Dashboard,
+            page: Page::from_args().unwrap_or(Page::Dashboard),
             elevated,
             autostart: None,
             omen_key: None,
@@ -109,6 +127,7 @@ impl KilJoyApp {
             mem_checked: Instant::now(),
             start_minimized,
             released: false,
+            cog_angle: 0.0,
         };
 
         app.notify(Level::Info, "SYS", format!("KilJoy {VERSION} started. Type 'help' for console commands."));
@@ -432,8 +451,8 @@ impl KilJoyApp {
 pub fn level_color(level: Level) -> Color32 {
     match level {
         Level::Info => Palette::CYAN,
-        Level::Ok => Palette::GREEN,
-        Level::Warn => Palette::AMBER,
+        Level::Ok => Palette::MINT,
+        Level::Warn => Palette::YELLOW,
         Level::Error => Palette::RED,
     }
 }
@@ -470,18 +489,27 @@ impl eframe::App for KilJoyApp {
         }
 
         egui::SidePanel::left("nav")
-            .exact_width(236.0)
+            .exact_width(232.0)
             .resizable(false)
-            .frame(egui::Frame::none().fill(Palette::PANEL).inner_margin(Margin::same(16.0)).stroke(Stroke::new(1.0, Palette::BORDER)))
-            .show(ctx, |ui| self.sidebar(ui));
+            .frame(egui::Frame::none().fill(Palette::PANEL).inner_margin(Margin { left: 16.0, right: 16.0, top: 16.0, bottom: 16.0 }))
+            .show(ctx, |ui| {
+                let r = ui.max_rect().expand2(vec2(16.0, 16.0));
+                let x = r.right() + 10.0;
+                ui.painter().line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], Stroke::new(1.0, Palette::tint(Palette::TEXT, 24)));
+                self.sidebar(ui);
+            });
 
         egui::TopBottomPanel::bottom("status")
-            .exact_height(30.0)
-            .frame(egui::Frame::none().fill(Palette::PANEL).inner_margin(Margin::symmetric(16.0, 6.0)).stroke(Stroke::new(1.0, Palette::BORDER)))
-            .show(ctx, |ui| self.status_bar(ui));
+            .exact_height(32.0)
+            .frame(egui::Frame::none().fill(Palette::PANEL).inner_margin(Margin::symmetric(16.0, 6.0)))
+            .show(ctx, |ui| {
+                let r = ui.max_rect().expand2(vec2(16.0, 6.0));
+                ui.painter().line_segment([r.left_top(), r.right_top()], Stroke::new(1.0, Palette::tint(Palette::TEXT, 24)));
+                self.status_bar(ui);
+            });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(Palette::BG).inner_margin(Margin::symmetric(26.0, 22.0)))
+            .frame(egui::Frame::none().fill(Palette::BG).inner_margin(Margin::symmetric(28.0, 22.0)))
             .show(ctx, |ui| {
                 if self.page == Page::Console {
                     self.page_console(ui, ctx);
@@ -507,16 +535,27 @@ impl eframe::App for KilJoyApp {
 }
 
 impl KilJoyApp {
+    /// Logo inside a neon rotor ring that turns at the fans' speed.
+    fn emblem(&mut self, ui: &mut egui::Ui) {
+        let rpm = if self.t.fan_rpm.is_empty() { 0.0 } else { self.t.fan_rpm.iter().sum::<u32>() as f32 / self.t.fan_rpm.len() as f32 };
+        if rpm > 0.0 {
+            // Scaled down: 6000 RPM turns the ring about twice a second.
+            self.cog_angle = (self.cog_angle + ui.input(|i| i.stable_dt).min(0.1) * rpm / 500.0) % std::f32::consts::TAU;
+            ui.ctx().request_repaint_after(Duration::from_millis(40));
+        }
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 76.0), egui::Sense::hover());
+        let c = egui::pos2(rect.left() + 34.0, rect.center().y);
+        ui.painter().extend(theme::rotor(c, 28.0, self.cog_angle, Palette::CYAN));
+        egui::Image::new(egui::load::SizedTexture::new(self.logo.id(), vec2(36.0, 36.0)))
+            .paint_at(ui, egui::Rect::from_center_size(c, vec2(36.0, 36.0)));
+        let p = ui.painter();
+        theme::glitch_text(p, egui::pos2(rect.left() + 78.0, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, "KilJoy", theme::dial(28.0), Palette::TEXT);
+        p.text(egui::pos2(rect.left() + 79.0, rect.center().y + 16.0), egui::Align2::LEFT_CENTER, "Victus control center", egui::FontId::proportional(12.5), Palette::MUTED);
+    }
+
     fn sidebar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.add(egui::Image::new(egui::load::SizedTexture::new(self.logo.id(), vec2(42.0, 42.0))));
-            ui.vertical(|ui| {
-                ui.add_space(2.0);
-                ui.label(RichText::new("KilJoy").font(theme::bold(22.0)));
-                ui.label(theme::muted("Victus Control Center").size(11.5));
-            });
-        });
-        ui.add_space(18.0);
+        self.emblem(ui);
+        ui.add_space(10.0);
 
         for (page, icon, label) in Page::ALL {
             if nav_item(ui, icon, label, self.page == page).clicked() {
@@ -525,31 +564,38 @@ impl KilJoyApp {
         }
 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            if theme::button(ui, "⛔  Hand back to HP & quit", theme::Kind::Danger)
+            ui.spacing_mut().item_spacing.y = 6.0;
+            let full = |ui: &mut egui::Ui, text: &str, kind: theme::Kind| {
+                ui.allocate_ui(vec2(ui.available_width(), 34.0), |ui| {
+                    ui.spacing_mut().button_padding.x = 10.0;
+                    ui.set_min_width(ui.available_width());
+                    ui.centered_and_justified(|ui| theme::button(ui, text, kind)).inner
+                })
+                .inner
+            };
+            if full(ui, "Hand back to HP & quit", theme::Kind::Danger)
                 .on_hover_text("Returns fans and power settings to firmware defaults, restarts HP services and exits.")
                 .clicked()
             {
                 self.hand_back_and_quit(ui.ctx());
             }
-            ui.add_space(4.0);
             let max_on = self.cfg.fans.mode == FanMode::Max || self.t.guard_active;
-            let label = if max_on { "🔥  Max fans: ON" } else { "🌀  Max fans" };
+            let label = if max_on { "Max fans: on" } else { "Max fans" };
             let kind = if max_on { theme::Kind::Primary } else { theme::Kind::Secondary };
-            if ui.add_enabled_ui(self.elevated, |ui| theme::button(ui, label, kind)).inner.clicked() {
+            if ui.add_enabled_ui(self.elevated, |ui| full(ui, label, kind)).inner.clicked() {
                 self.toggle_max_fan();
             }
-            ui.add_space(8.0);
+            ui.add_space(6.0);
             if self.elevated {
-                theme::chip(ui, "🛡 Administrator · full control", Palette::GREEN);
-            } else if theme::button(ui, "🛡  Restart as admin", theme::Kind::Primary)
+                theme::chip(ui, "Administrator: full control", Palette::MINT);
+            } else if full(ui, "Restart as admin", theme::Kind::Primary)
                 .on_hover_text("Hardware control (fans, firmware profiles, GPU power, keyboard) needs admin rights.")
                 .clicked()
             {
                 self.restart_elevated(ui.ctx());
             }
             if self.monitor_only {
-                ui.add_space(4.0);
-                theme::chip(ui, "Monitor-only mode", Palette::AMBER);
+                theme::chip(ui, "Monitor-only mode", Palette::YELLOW);
             }
         });
     }
@@ -558,11 +604,12 @@ impl KilJoyApp {
         ui.horizontal_centered(|ui| {
             let (level, text, at) = &self.status;
             let fresh = at.elapsed() < Duration::from_secs(10) && !text.is_empty();
-            let (color, text) = if fresh { (level_color(*level), text.as_str()) } else { (Palette::GREEN, "Ready") };
-            ui.label(RichText::new("●").color(color).size(12.0));
-            ui.label(RichText::new(text).size(12.5).color(Palette::TEXT));
+            let (color, text) = if fresh { (level_color(*level), text.as_str()) } else { (Palette::MINT, "Ready") };
+            let (lamp, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
+            ui.painter().extend(theme::led(lamp.center(), 3.5, color, true));
+            ui.label(RichText::new(text).size(13.5).color(Palette::TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(theme::muted(format!("v{VERSION}  ·  {:.0} MB RAM", self.app_mem_mb)).size(12.0));
+                ui.label(RichText::new(format!("v{VERSION}   {:.0} MB RAM", self.app_mem_mb)).monospace().size(12.0).color(Palette::CYAN));
                 if self.t.guard_active {
                     theme::chip(ui, "Thermal guard active", Palette::RED);
                 }
@@ -571,24 +618,25 @@ impl KilJoyApp {
     }
 }
 
+/// A brass nameplate in the sidebar; the active page's plate is lit.
 fn nav_item(ui: &mut egui::Ui, icon: &str, label: &str, active: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), egui::Sense::click());
     let p = ui.painter();
+    let plate = rect.shrink2(vec2(0.0, 2.0));
     if active {
-        p.rect_filled(rect, 9.0, Palette::tint(Palette::CYAN, 26));
-        p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(0.0, 9.0), vec2(3.0, 20.0)), 2.0, Palette::CYAN);
+        p.rect_filled(plate, 0.0, Palette::tint(Palette::CYAN, 16));
+        p.line_segment([plate.left_top(), plate.left_bottom()], Stroke::new(2.0, Palette::CYAN));
     } else if resp.hovered() {
-        p.rect_filled(rect, 9.0, Palette::CARD_HI);
+        p.rect_filled(plate, 0.0, Palette::tint(Palette::TEXT, 8));
     }
-    let color = if active { Palette::CYAN } else if resp.hovered() { Palette::TEXT } else { Palette::MUTED };
-    p.text(rect.left_center() + vec2(16.0, 0.0), egui::Align2::LEFT_CENTER, icon, egui::FontId::proportional(16.0), color);
-    p.text(
-        rect.left_center() + vec2(44.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        label,
-        theme::bold(14.0),
-        if active { Palette::TEXT } else { color },
-    );
-    ui.add_space(2.0);
+    let (icon_color, text_color) = if active {
+        (Palette::CYAN, Palette::CYAN_HI)
+    } else if resp.hovered() {
+        (Palette::TEXT, Palette::TEXT)
+    } else {
+        (Palette::DIM, Palette::MUTED)
+    };
+    p.text(rect.left_center() + vec2(22.0, 0.0), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(16.0), icon_color);
+    p.text(rect.left_center() + vec2(40.0, 0.0), egui::Align2::LEFT_CENTER, label, theme::bold(15.0), text_color);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

@@ -1,4 +1,4 @@
-use super::{level_color, KilJoyApp};
+use super::KilJoyApp;
 use crate::fans::{preset_curve, CurvePoint, FanMode, MIN_FAN_PCT, PRESETS};
 use crate::hp_bios::GpuPower;
 use crate::modes::PerformanceMode;
@@ -30,17 +30,12 @@ impl KilJoyApp {
         if self.elevated {
             return;
         }
-        egui::Frame::none()
-            .fill(Palette::tint(Palette::AMBER, 22))
-            .stroke(Stroke::new(1.0, Palette::tint(Palette::AMBER, 120)))
-            .rounding(12.0)
-            .inner_margin(egui::Margin::same(14.0))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
+        theme::panel_frame(ui, Palette::YELLOW, 20.0, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("⚠").size(20.0).color(Palette::AMBER));
+                    let (lamp, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+                    ui.painter().extend(theme::led(lamp.center(), 6.0, Palette::YELLOW, true));
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("Monitoring only").font(theme::bold(14.5)).color(Palette::AMBER));
+                        ui.label(RichText::new("Monitoring only").font(theme::bold(16.0)).color(Palette::YELLOW));
                         ui.label(muted("Windows only allows fan, firmware profile, GPU and keyboard control with administrator rights."));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -62,7 +57,7 @@ impl KilJoyApp {
             .as_ref()
             .map(|i| {
                 let gpu = self.t.gpu.as_ref().map(|g| g.name.clone()).or_else(|| i.machine.gpus.first().cloned()).unwrap_or_default();
-                format!("{}  ·  {}  ·  {:.0} GB RAM", i.cpu_name, gpu, self.t.ram_total_gb.round())
+                format!("{} with {} and {:.0} GB of memory", i.cpu_name, gpu, self.t.ram_total_gb.round())
             })
             .unwrap_or_default();
         page_header(ui, &title, &subtitle);
@@ -76,17 +71,17 @@ impl KilJoyApp {
         let gpu_w = t.gpu.as_ref().and_then(|g| g.power_w);
         let cpu_temp_note = if t.cpu_temp_c.is_none() && !self.elevated { "needs admin".to_string() } else { "package".to_string() };
         let tiles: [(Option<f32>, String, &str, Color32, String); 4] = [
-            (t.cpu_temp_c.map(|c| c / 100.0), fmt_temp(t.cpu_temp_c), "CPU TEMP", Palette::temp(t.cpu_temp_c.unwrap_or(0.0)), cpu_temp_note),
-            (gpu_temp.map(|c| c / 100.0), fmt_temp(gpu_temp), "GPU TEMP", Palette::temp(gpu_temp.unwrap_or(0.0)), gpu_w.map_or("—".into(), |w| format!("{w:.0} W draw"))),
-            (Some(t.cpu_load / 100.0), format!("{:.0}%", t.cpu_load), "CPU LOAD", Palette::load(t.cpu_load), format!("{avg_mhz} MHz avg")),
-            (gpu_load.map(|l| l / 100.0), gpu_load.map_or("—".into(), |l| format!("{l:.0}%")), "GPU LOAD", Palette::load(gpu_load.unwrap_or(0.0)), t.gpu.as_ref().map_or("no NVIDIA telemetry".into(), |g| format!("{} / {} MB VRAM", g.vram_used_mb, g.vram_total_mb))),
+            (t.cpu_temp_c.map(|c| c / 100.0), fmt_temp(t.cpu_temp_c), "CPU temp", Palette::temp(t.cpu_temp_c.unwrap_or(0.0)), cpu_temp_note),
+            (gpu_temp.map(|c| c / 100.0), fmt_temp(gpu_temp), "GPU temp", Palette::temp(gpu_temp.unwrap_or(0.0)), gpu_w.map_or("—".into(), |w| format!("{w:.0} W draw"))),
+            (Some(t.cpu_load / 100.0), format!("{:.0}%", t.cpu_load), "CPU load", Palette::load(t.cpu_load), format!("{avg_mhz} MHz avg")),
+            (gpu_load.map(|l| l / 100.0), gpu_load.map_or("—".into(), |l| format!("{l:.0}%")), "GPU load", Palette::load(gpu_load.unwrap_or(0.0)), t.gpu.as_ref().map_or("no NVIDIA telemetry".into(), |g| format!("{} of {} MB VRAM", g.vram_used_mb, g.vram_total_mb))),
         ];
         ui.columns(4, |cols| {
             for (col, (frac, value, label, color, note)) in cols.iter_mut().zip(tiles) {
                 card(col, |ui| {
                     ui.vertical_centered(|ui| {
-                        gauge(ui, frac, &value, label, color, 128.0);
-                        ui.label(muted(note).size(12.0));
+                        gauge(ui, frac, &value, label, color, 168.0);
+                        ui.label(RichText::new(note).font(theme::italic(13.5)).color(Palette::MUTED));
                     });
                 });
             }
@@ -95,6 +90,8 @@ impl KilJoyApp {
 
         // Performance modes
         section(ui, "Performance mode");
+        ui.label(muted("Pick how hard the machine runs. Each mode changes the firmware profile, Windows power mode and CPU turbo together.").size(13.5));
+        ui.add_space(4.0);
         let enabled = self.elevated && !self.monitor_only;
         let mut picked = None;
         ui.columns(4, |cols| {
@@ -138,8 +135,8 @@ impl KilJoyApp {
         for (i, rpm) in self.t.fan_rpm.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.add_sized(vec2(64.0, 20.0), egui::Label::new(muted(names[i.min(3)])));
-                bar(ui, *rpm as f32 / max, Palette::CYAN, (ui.available_width() - 90.0).max(60.0), 8.0);
-                ui.label(RichText::new(format!("{rpm} RPM")).font(theme::bold(13.0)));
+                bar(ui, *rpm as f32 / max, Palette::CYAN, (ui.available_width() - 90.0).max(60.0), 10.0);
+                ui.label(RichText::new(format!("{rpm} RPM")).font(theme::dial(14.0)).color(Palette::CYAN_HI));
             });
         }
         if let Some(target) = self.t.fan_target_pct {
@@ -152,16 +149,16 @@ impl KilJoyApp {
         let ram_frac = if t.ram_total_gb > 0.0 { t.ram_used_gb / t.ram_total_gb } else { 0.0 };
         ui.horizontal(|ui| {
             ui.add_sized(vec2(64.0, 20.0), egui::Label::new(muted("Memory")));
-            bar(ui, ram_frac, Palette::VIOLET, (ui.available_width() - 110.0).max(60.0), 8.0);
-            ui.label(RichText::new(format!("{:.1} / {:.0} GB", t.ram_used_gb, t.ram_total_gb.round())).font(theme::bold(13.0)));
+            bar(ui, ram_frac, Palette::MAGENTA, (ui.available_width() - 110.0).max(60.0), 10.0);
+            ui.label(RichText::new(format!("{:.1} of {:.0} GB", t.ram_used_gb, t.ram_total_gb.round())).font(theme::dial(14.0)).color(Palette::CYAN_HI));
         });
         ui.horizontal(|ui| {
             ui.add_sized(vec2(64.0, 20.0), egui::Label::new(muted("Battery")));
             match t.battery_pct {
                 Some(p) => {
-                    let color = if p < 20 { Palette::RED } else { Palette::GREEN };
-                    bar(ui, p as f32 / 100.0, color, (ui.available_width() - 110.0).max(60.0), 8.0);
-                    ui.label(RichText::new(format!("{p}%")).font(theme::bold(13.0)));
+                    let color = if p < 20 { Palette::RED } else { Palette::MINT };
+                    bar(ui, p as f32 / 100.0, color, (ui.available_width() - 110.0).max(60.0), 10.0);
+                    ui.label(RichText::new(format!("{p}%")).font(theme::dial(14.0)).color(Palette::CYAN_HI));
                 }
                 None => {
                     ui.label(muted("not detected"));
@@ -173,11 +170,11 @@ impl KilJoyApp {
             let text = if t.on_ac {
                 "Plugged in".to_string()
             } else if let Some(s) = t.battery_secs_left {
-                format!("On battery · {}h {:02}m left", s / 3600, (s % 3600) / 60)
+                format!("On battery, {}h {:02}m left", s / 3600, (s % 3600) / 60)
             } else {
                 "On battery".to_string()
             };
-            ui.label(RichText::new(text).color(if t.on_ac { Palette::GREEN } else { Palette::AMBER }));
+            ui.label(RichText::new(text).color(if t.on_ac { Palette::MINT } else { Palette::YELLOW }));
         });
     }
 
@@ -215,28 +212,27 @@ impl KilJoyApp {
             ui.add_space(8.0);
             self.fan_readouts(ui);
             if self.elevated && self.t.info.as_ref().is_some_and(|i| i.bios.is_none()) {
-                ui.label(RichText::new("This device does not expose the HP fan interface.").color(Palette::AMBER));
+                ui.label(RichText::new("This device does not expose the HP fan interface.").color(Palette::YELLOW));
             }
         });
         ui.add_space(14.0);
 
         card(ui, |ui| {
+            section(ui, "Fan curve");
             ui.horizontal(|ui| {
-                section(ui, "Fan curve");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    for (name, pts) in PRESETS.iter().rev() {
-                        let active = self.cfg.curve_preset == *name;
-                        let btn = egui::Button::new(RichText::new(*name).color(if active { Palette::CYAN } else { Palette::TEXT }))
-                            .stroke(Stroke::new(1.0, if active { Palette::CYAN } else { Palette::BORDER }))
-                            .rounding(16.0);
-                        if ui.add(btn).clicked() {
-                            self.cfg.curve_preset = name.to_string();
-                            self.cfg.fans.curve = preset_curve(*pts);
-                            self.push_fans();
-                        }
+                ui.label(muted("Presets"));
+                for (name, pts) in PRESETS.iter() {
+                    let active = self.cfg.curve_preset == *name;
+                    let btn = egui::Button::new(RichText::new(*name).font(theme::bold(14.0)).color(if active { Palette::INK } else { Palette::TEXT }))
+                        .fill(if active { Palette::CYAN } else { Color32::TRANSPARENT })
+                        .stroke(Stroke::new(1.0, if active { Palette::CYAN } else { Palette::tint(Palette::TEXT, 50) }))
+                        .rounding(0.0);
+                    if ui.add(btn).clicked() {
+                        self.cfg.curve_preset = name.to_string();
+                        self.cfg.fans.curve = preset_curve(*pts);
+                        self.push_fans();
                     }
-                    ui.label(muted("Presets"));
-                });
+                }
             });
             self.curve_editor(ui);
             ui.horizontal(|ui| {
@@ -247,7 +243,7 @@ impl KilJoyApp {
                         self.set_fan_mode(FanMode::Curve);
                     }
                     if in_curve {
-                        chip(ui, "Active", Palette::GREEN);
+                        chip(ui, "Active", Palette::MINT);
                     }
                 });
             });
@@ -306,9 +302,9 @@ impl KilJoyApp {
             .legend(Legend::default())
             .show(ui, |p| {
                 p.line(Line::new(PlotPoints::new(line)).color(Palette::CYAN).width(2.5).fill(0.0).name("Curve"));
-                p.points(Points::new(PlotPoints::new(nodes)).color(Palette::MAGENTA).radius(6.0).filled(true).name("Points"));
+                p.points(Points::new(PlotPoints::new(nodes)).color(Palette::MAGENTA).radius(7.0).filled(true).name("Points"));
                 if let Some(l) = live {
-                    p.points(Points::new(PlotPoints::new(vec![l])).color(Palette::GREEN).radius(5.0).name("Now"));
+                    p.points(Points::new(PlotPoints::new(vec![l])).color(Palette::MINT).radius(5.0).name("Now"));
                 }
             });
 
@@ -359,7 +355,7 @@ impl KilJoyApp {
                 let name = info.as_ref().map(|i| i.cpu_name.clone()).unwrap_or_default();
                 ui.label(RichText::new(name).font(theme::bold(15.0)));
                 ui.label(muted(format!(
-                    "{} cores / {} threads  ·  {:.0}% load  ·  {}",
+                    "{} cores, {} threads, {:.0}% load, {}",
                     info.as_ref().map_or(0, |i| i.physical_cores),
                     t.cores.len(),
                     t.cpu_load,
@@ -372,7 +368,7 @@ impl KilJoyApp {
                         ui.horizontal(|ui| {
                             ui.add_sized(vec2(30.0, 16.0), egui::Label::new(muted(format!("{i:02}")).size(11.5)));
                             bar(ui, c.usage / 100.0, Palette::load(c.usage), w, 6.0);
-                            ui.add_sized(vec2(58.0, 16.0), egui::Label::new(RichText::new(format!("{} MHz", c.mhz)).size(11.5)));
+                            ui.add_sized(vec2(58.0, 16.0), egui::Label::new(RichText::new(format!("{} MHz", c.mhz)).font(theme::dial(12.0)).color(Palette::CYAN_HI)));
                         });
                         if i % 2 == 1 {
                             ui.end_row();
@@ -390,7 +386,7 @@ impl KilJoyApp {
                             kv(ui, "Temperature", fmt_temp(g.temp_c).replace('°', "°C"));
                             kv(ui, "Core load", format!("{:.0}%", g.load_pct));
                             kv(ui, "Memory controller", format!("{:.0}%", g.mem_load_pct));
-                            kv(ui, "VRAM", format!("{} / {} MB", g.vram_used_mb, g.vram_total_mb));
+                            kv(ui, "VRAM", format!("{} of {} MB", g.vram_used_mb, g.vram_total_mb));
                             kv(ui, "Power", match (g.power_w, g.power_limit_w) {
                                 (Some(p), Some(l)) => format!("{p:.1} W of {l:.0} W"),
                                 (Some(p), None) => format!("{p:.1} W"),
@@ -525,13 +521,13 @@ impl KilJoyApp {
         let installed = self.services.installed().count();
 
         ui.horizontal(|ui| {
-            chip(ui, &format!("{running} of {installed} running"), if running > 0 { Palette::AMBER } else { Palette::GREEN });
+            chip(ui, &format!("{running} of {installed} running"), if running > 0 { Palette::YELLOW } else { Palette::MINT });
             let mem = self.services.running_memory_mb();
             if mem > 0.0 {
-                chip(ui, &format!("{mem:.0} MB in use"), Palette::VIOLET);
+                chip(ui, &format!("{mem:.0} MB in use"), Palette::MAGENTA);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if theme::button(ui, "⟳ Refresh", Kind::Secondary).clicked() {
+                if theme::button(ui, "Refresh", Kind::Secondary).clicked() {
                     self.services.refresh();
                 }
                 if ui.add_enabled_ui(self.elevated, |ui| theme::button(ui, "Start all", Kind::Secondary)).inner.clicked() {
@@ -559,8 +555,8 @@ impl KilJoyApp {
                 }
                 ui.horizontal(|ui| {
                     let color = match svc.state {
-                        State::Running => Palette::AMBER,
-                        State::Stopped => Palette::GREEN,
+                        State::Running => Palette::YELLOW,
+                        State::Stopped => Palette::MINT,
                         _ => Palette::MUTED,
                     };
                     ui.vertical(|ui| {
@@ -568,7 +564,7 @@ impl KilJoyApp {
                             ui.label(RichText::new(svc.title).font(theme::bold(14.5)));
                             chip(ui, svc.state.label(), color);
                         });
-                        ui.label(muted(format!("{}  ·  {}", svc.about, svc.name)).size(12.5));
+                        ui.label(muted(format!("{} ({})", svc.about, svc.name)).size(13.0));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let run = svc.state != State::Running;
@@ -577,7 +573,7 @@ impl KilJoyApp {
                             action = Some((svc.name, run));
                         }
                         if let Some(mb) = svc.memory_mb {
-                            ui.label(RichText::new(format!("{mb:.0} MB")).font(theme::bold(13.0)).color(Palette::VIOLET));
+                            ui.label(RichText::new(format!("{mb:.0} MB")).font(theme::bold(13.0)).color(Palette::MAGENTA));
                         }
                     });
                 });
@@ -599,10 +595,10 @@ impl KilJoyApp {
         page_header(ui, "Console", "Activity log and quick commands. Type 'help' to see everything you can do.");
         let height = ui.available_height() - 52.0;
         egui::Frame::none()
-            .fill(Color32::from_rgb(7, 9, 14))
-            .stroke(Stroke::new(1.0, Palette::BORDER))
-            .rounding(12.0)
-            .inner_margin(egui::Margin::same(14.0))
+            .fill(Palette::TRACK)
+            .stroke(Stroke::new(1.0, Palette::CYAN_LO))
+            .rounding(0.0)
+            .inner_margin(egui::Margin::symmetric(18.0, 14.0))
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .max_height(height)
@@ -613,19 +609,19 @@ impl KilJoyApp {
                         for l in &self.console.lines {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new(&l.time).monospace().color(Palette::DIM));
-                                ui.label(RichText::new(format!("{:<6}", l.tag)).monospace().color(level_color(l.level)));
-                                ui.label(RichText::new(&l.text).monospace());
+                                ui.label(RichText::new(format!("{:<6}", l.tag)).monospace().strong().color(ink_for(l.level)));
+                                ui.label(RichText::new(&l.text).monospace().color(Palette::TEXT));
                             });
                         }
                     });
             });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("›").color(Palette::CYAN).font(theme::bold(20.0)));
+            ui.label(RichText::new("›").color(Palette::CYAN_HI).font(theme::bold(24.0)));
             let edit = ui.add(
                 egui::TextEdit::singleline(&mut self.console.input)
                     .font(egui::TextStyle::Monospace)
-                    .hint_text("mode perf · fan curve · gpu max · status")
+                    .hint_text("Try: mode perf, fan curve, gpu max, status")
                     .desired_width(ui.available_width() - 90.0),
             );
             if edit.has_focus() {
@@ -672,7 +668,7 @@ impl KilJoyApp {
                         } else {
                             "KilJoy is built for HP Victus laptops. Monitoring works here; hardware control may not."
                         };
-                        ui.label(RichText::new(note).color(Palette::AMBER).size(12.5));
+                        ui.label(RichText::new(note).color(Palette::YELLOW).size(12.5));
                     }
                 } else {
                     ui.label(muted("Detecting…"));
@@ -695,7 +691,8 @@ impl KilJoyApp {
                 ];
                 egui::Grid::new("caps").num_columns(3).spacing(vec2(12.0, 7.0)).show(ui, |ui| {
                     for (name, ok, detail) in rows {
-                        ui.label(RichText::new(if ok { "✔" } else { "✖" }).color(if ok { Palette::GREEN } else { Palette::DIM }));
+                        let (lamp, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                        ui.painter().extend(theme::led(lamp.center(), 4.5, Palette::MINT, ok));
                         ui.label(name);
                         ui.label(muted(detail).size(12.0));
                         ui.end_row();
@@ -706,7 +703,7 @@ impl KilJoyApp {
                     ui.label(muted("Most capabilities can only be detected with administrator rights.").size(12.5));
                 } else if let Some(err) = info.as_ref().and_then(|i| i.bios_error.clone()) {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(err).color(Palette::AMBER).size(12.5));
+                    ui.label(RichText::new(err).color(Palette::YELLOW).size(12.5));
                 }
             });
         });
@@ -756,7 +753,7 @@ impl KilJoyApp {
             ui.horizontal(|ui| {
                 ui.add(egui::Image::new(egui::load::SizedTexture::new(self.logo.id(), vec2(56.0, 56.0))));
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(format!("KilJoy {}", super::VERSION)).font(theme::bold(17.0)));
+                    ui.label(RichText::new(format!("KilJoy {}", super::VERSION)).font(theme::bold(20.0)).color(Palette::CYAN_HI));
                     ui.label(muted("A lightweight, open-source control center for HP Victus laptops."));
                     ui.hyperlink_to("github.com/Tony-Stank123/KilJoy", "https://github.com/Tony-Stank123/KilJoy");
                 });
@@ -773,35 +770,38 @@ impl KilJoyApp {
     }
 }
 
-/// Clickable performance-mode card. Returns true when clicked.
+/// Neon colours for log tags in the console.
+fn ink_for(level: crate::hardware::Level) -> Color32 {
+    super::level_color(level)
+}
+
+/// A performance mode on a HUD panel with a status LED. Returns true when clicked.
 fn mode_card(ui: &mut Ui, mode: PerformanceMode, active: bool, enabled: bool) -> bool {
     let accent = mode.accent();
-    let resp = egui::Frame::none()
-        .fill(if active { Palette::tint(accent, 24) } else { Palette::CARD })
-        .stroke(Stroke::new(if active { 1.5 } else { 1.0 }, if active { accent } else { Palette::BORDER }))
-        .rounding(12.0)
-        .inner_margin(egui::Margin::same(14.0))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.set_min_height(118.0);
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+    let border = if active { accent } else { Palette::tint(Palette::TEXT, 60) };
+    let bg = ui.painter().add(egui::Shape::Noop);
+    let frame = egui::Frame::none().inner_margin(egui::Margin::symmetric(20.0, 18.0)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.set_min_height(112.0);
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(mode.icon()).size(20.0).color(accent));
-                ui.label(RichText::new(mode.name()).font(theme::bold(16.0)).color(if active { accent } else { Palette::TEXT }));
-                if active {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new("●").color(accent));
-                    });
-                }
+                ui.label(RichText::new(mode.icon()).size(19.0).color(accent));
+                ui.label(RichText::new(mode.name()).font(theme::bold(18.0)).color(if active { accent } else { Palette::TEXT }));
             });
             ui.add_space(2.0);
-            ui.label(muted(mode.description()).size(12.5));
-            });
-        })
-        .response;
-    let resp = ui.interact(resp.rect, ui.id().with(mode.name()), if enabled { Sense::click() } else { Sense::hover() });
+            ui.label(muted(mode.description()).size(13.5));
+        });
+    });
+    let rect = frame.response.rect;
+    let mut shapes = theme::panel(rect, border);
+    if active {
+        shapes.push(egui::Shape::closed_line(theme::chamfer(rect, 12.0), Stroke::new(1.5, accent)));
+    }
+    shapes.extend(theme::led(egui::pos2(rect.right() - 24.0, rect.top() + 26.0), 5.5, accent, active));
+    ui.painter().set(bg, egui::Shape::Vec(shapes));
+    let resp = ui.interact(rect, ui.id().with(mode.name()), if enabled { Sense::click() } else { Sense::hover() });
     if enabled && resp.hovered() && !active {
-        ui.painter().rect_stroke(resp.rect, 12.0, Stroke::new(1.0, Palette::tint(accent, 160)));
+        ui.painter().add(egui::Shape::closed_line(theme::chamfer(rect, 12.0), Stroke::new(1.0, Palette::tint(accent, 160))));
     }
     resp.on_hover_cursor(if enabled { egui::CursorIcon::PointingHand } else { egui::CursorIcon::NotAllowed }).clicked()
 }

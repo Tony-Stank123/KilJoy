@@ -46,9 +46,9 @@ impl PerformanceMode {
 
     pub fn accent(self) -> Color32 {
         match self {
-            Self::Eco => Palette::GREEN,
-            Self::Quiet => Palette::CYAN,
-            Self::Balanced => Palette::AMBER,
+            Self::Eco => Palette::MINT,
+            Self::Quiet => Palette::VIOLET,
+            Self::Balanced => Palette::CYAN,
             Self::Performance => Palette::MAGENTA,
         }
     }
